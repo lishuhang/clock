@@ -369,3 +369,33 @@
 ### 遗留
 - git 历史中 v2.17 文件仍含旧 HMAC Key（上游 App 内嵌密钥无法轮换，新副本已脱敏）
 - tts2 worker 仍为 v2.19 快照，建议对齐或下线
+
+---
+
+## v3.0.2（2026-12-25 18:08 GMT+8）—— 修复 NiceVoice 合成报错 70001007（tts2 灰度发版）
+
+### 故障现象与根因分析
+- **现象**：用户日志显示声音克隆全流程（`getUploadUrl` → R2 PUT → `saveRefAudio2` → `getSyncRefStatus`）全部返回 `200` 且音色就绪（`refId=16c61caa`），但提交 `/api/nv/tts` 时上游持续返回 `{"code":70001007,"msg":{"toast":"Please refresh the page and try again","toastZh":"请刷新页面后重试"}}`，连续重试后触发 `70002006` 限流。
+- **根因**：
+  1. `v2.19` 时期上游曾拒绝带签名的 `/clone/tts`，因此 Worker 中保留了 `/clone/tts` 与 `/clone/getItemByTaskSn` 不签名直转的特殊分支，而其余克隆管理接口走 `nvProxy`（带 HMAC-SHA256 签名）。
+  2. 探查 NiceVoice 官网最新前端拦截器发现，上游已将 `/clone/tts` 升级为强制校验 HMAC-SHA256 签名（与克隆接口共用同一密钥及签名算法），同时将 `x-code` 由 `110` 升至 `117` 并附带 `x-timezone-offset`。未签名的 `/clone/tts` 请求会被直接拒绝并报 `70001007`。
+
+### 修复内容（基于线上 tts2 v3.0.1 增量升级至 v3.0.2）
+1. **统一签名转发**：移除 `/api/nv/*` 中对 `/clone/tts` 和 `/clone/getItemByTaskSn` 的未签名直转分支，全部接口统一经 `nvProxy` 携带 HMAC-SHA256 签名转发。
+2. **对齐上游请求头**：`NV_APP_CODE` 从 `'110'` 更新为 `'117'`，`nvHeaders()` 新增 `'x-timezone-offset': '480'`。
+3. **音频下载双源兜底**：前端 `nvGenerateSegment` 在下载合成结果时，若主 `audioUrl` 下载失败则自动回退至上游返回的 `audioUrl2`。
+4. **版本同步**：Worker `VERSION`、页面 `<title>`、导航栏版本按钮、`APP_VERSION` 与 `README_CONTENT` 同步更新至 `v3.0.2`。
+
+### 门禁与真实任务端到端验证（`https://tts2.lishuhang.com/`）
+- **构建门禁**：`node --check` 校验 Worker ES Module 语法通过；渲染 `getHTML()` 提取内联 `<script>` 后 `node --check` 校验浏览器端 JS 语法通过。
+- **线上部署**：部署至 Cloudflare Worker `tts2`（保留 `GLM_API_KEY` secret 绑定），验证 `https://tts2.lishuhang.com/` 返回 `v3.0.2` 且 `/api/glm/status` 返回 `{"serverKeyAvailable":true}`。
+- **真实任务实测**（音源 `视频组-娱乐八卦.mp3`，文案为「顶流代拍转行泰山陪爬」前两段）：
+  - 声音克隆：`getUploadUrl` → `nv-upload` → `saveRefAudio2` → `getSyncRefStatus` 全程 `200`（`refId=46d804fb`）。
+  - 第 1 段（47 字）：`/api/nv/tts` 返回 `200` → 轮询 `success` → `/api/audio-proxy` 下载有效 MP3（48,360B，7.94s）。
+  - 第 2 段（77 字，间隔 17s 冷却）：`/api/nv/tts` 返回 `200` → 轮询 `success` → `/api/audio-proxy` 下载有效 MP3（81,408B，13.63s）。
+
+### 产物与状态
+- `0929-tts/For_Agents/backups/tts-voice-lab-v3.0.2.js`（脱敏备份，`NV_HMAC_KEY` 已替换为 `<REDACTED>`）
+- `0929-tts/scripts/build_v302.py`（v3.0.2 构建与双层语法门禁脚本）
+- `0929-tts/scripts/verify_tts2_e2e.py`（tts2 端到端真实任务验证脚本）
+- **发布状态**：仅更新 `https://tts2.lishuhang.com/`（Worker `tts2`）；生产环境 `https://tts.lishuhang.com/`（Worker `tts`，当前 `v3.0.1`）暂未改动，待人工测试无故障后同步。
