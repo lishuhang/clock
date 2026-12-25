@@ -399,3 +399,7 @@
 - `0929-tts/scripts/build_v302.py`（v3.0.2 构建与双层语法门禁脚本）
 - `0929-tts/scripts/verify_tts2_e2e.py`（tts2 端到端真实任务验证脚本）
 - **发布状态**：仅更新 `https://tts2.lishuhang.com/`（Worker `tts2`）；生产环境 `https://tts.lishuhang.com/`（Worker `tts`，当前 `v3.0.1`）暂未改动，待人工测试无故障后同步。
+
+### 主站同步（2026-12-25 20:39 GMT+8）
+- 人工在 `https://tts2.lishuhang.com/` 测试确认无故障后，将 `tts2` 线上 `v3.0.2` 完整同步部署至生产环境 `https://tts.lishuhang.com/`（Worker `tts`，保留 `GLM_API_KEY` 与 `HF_TOKEN` secret 绑定）。
+- 生产线上验证通过：页面标题为 `TTS语音实验室 v3.0.2`，`/api/glm/status` 返回 `{"serverKeyAvailable":true}`；实测 `/api/nv/tts` 返回 `200`（`taskSn=8008d7d34db891949db654cf84982fab`），`/api/nv/getItemByTaskSn` 返回 `statusStr=success`。
