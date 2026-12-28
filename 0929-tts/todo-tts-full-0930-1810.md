@@ -434,3 +434,29 @@
 ### 产物
 - `0929-tts/For_Agents/backups/tts-voice-lab-v3.1.0.js`（脱敏备份）
 - `0929-tts/scripts/build_v310.py`（v3.1.0 构建与门禁脚本）
+
+---
+
+## TTS3 免费语音克隆实验室 v1.0.0（2026-12-28 11:28 GMT+8）—— 零 NiceVoice / 零费用多通道新站上线（`https://tts3.lishuhang.com/`）
+
+### 目标与基础设施
+- 新建 Cloudflare Worker `tts3`，绑定自定义域名 `https://tts3.lishuhang.com/`（Zone `lishuhang.com`），并配置 `GLM_API_KEY` secret。
+- **彻底清空全部 NiceVoice / TurboVoice 代码**（审计门禁确认零残留），完整保留三步向导、多人对话播客分配、四类素材库（音源/BGM/片头/片尾）、读音替换规则、GLM 预处理、RMS 响度均衡、SRT 字幕与剪映工程导出。
+
+### 实测核验与免费多通道架构
+- **免费云端 Hugging Face Spaces（CF Worker 代理，解决国内访问与 CORS）**：
+  1. **IndexTTS-2（默认主力 · `IndexTeam/IndexTTS-2-Demo`，ZeroGPU A10G）**：免参考文本、中文老板音色克隆极自然，真实端到端实测 **6.26 秒**完成上传+克隆+合成（输出 226KB / 5.13s WAV）。
+  2. **ZipVoice CPU（兜底主力 · `k2-fsa/text-to-speech`，CPU-Basic）**：123M 中英混读零样本克隆，运行在免费 CPU 空间无 ZeroGPU 配额限制（实测 ~60s/段）；开启「ZeroGPU 失败自动回退」后，长程播客遇到 GPU 队列限额可自动切至 ZipVoice 继续合成。
+  3. **E2-F5-TTS（`mrfakename/E2-F5-TTS`，ZeroGPU）**：经典中英混读克隆模型，支持空参考文本自动识别。
+  - 支持在设置中填写用户自己 Duplicate 的自定义 `.hf.space` 域名及可选免费 `HF_TOKEN`。
+- **纯浏览器与本地模式（零后端依赖）**：
+  4. **纯浏览器本地模式**：内置 `Web Speech API` 零延迟实时试听与节奏校准，并自动检测浏览器 `WebGPU + shader-f16` 硬件支持状态（对应 OmniVoice / VocoLoco 浏览器端克隆门槛）。
+  5. **本地推理端点桥接（`localhost`）**：支持直连本地运行的 OpenAI 兼容 TTS 接口（如本地 `CosyVoice` / `IndexTTS` / `Sopro`），复用整套三步向导与剪映导出流水线。
+
+### 门禁与线上实测
+- 构建门禁：零 NiceVoice 审计通过、Worker ES Module 与渲染后浏览器端 `<script>` 双层 `node --check` 通过。
+- 线上实测（`https://tts3.lishuhang.com/`）：`/api/glm/status` 返回 `{"serverKeyAvailable":true}`；`/api/engines/status` 三个 HF 免费通道全部 `200 OK`；使用真实音源 `视频组-娱乐八卦.mp3` 端到端跑通 `IndexTTS-2` 克隆与音频下载（6.26s，5.13s 有效 WAV）。
+
+### 产物
+- `0929-tts/For_Agents/backups/tts3-free-lab-v1.0.0.js`
+- `0929-tts/scripts/build_tts3.py`
