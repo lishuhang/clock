@@ -460,3 +460,27 @@
 ### 产物
 - `0929-tts/For_Agents/backups/tts3-free-lab-v1.0.0.js`
 - `0929-tts/scripts/build_tts3.py`
+
+
+---
+
+## TTS Voice Lab v3.1.1（`tts2`）与 TTS3 v1.0.1（`tts3`）更新（2026-12-28 12:51 GMT+8）
+
+### 1. `tts2.lishuhang.com` 升级 `v3.1.1`（修复站内邮箱 OTP 登录报错）
+- **根因定位**：`v3.1.0` 在 `renderNvAccountsUI()` 中误调用了未定义的 `escapeHtml(...)`（脚本既有转义函数为 `escHtml(...)`），导致上游 `verifyEmailOtp` 返回 `code=200` 并保存登录态后，前端渲染列表抛出 `escapeHtml is not defined`，被 `try/catch` 捕获误报为验证异常，进而诱发重复提交触发 `code=70002005`。
+- **修复内容**：
+  - 将 `renderNvAccountsUI()` 中 `escapeHtml(...)` 统一改为 `escHtml(...)`，强化 `escHtml` 对单引号 `'` 的转义（`&#39;`），并补充 `function escapeHtml(s) { return escHtml(s); }` 兼容别名。
+  - 新增 `formatNvAuthError(data, fallbackPrefix)`，对 `70002005`（验证码失效/已使用）、`20001000`（登录态过期）、`70001007`（签名异常）、`70001012`/`70001006`（当日额度耗尽）等上游错误码输出清晰中文提示。
+  - 静态扫描全部 260 KB 内联 `<script>` 与 HTML 事件绑定，确认 `v3.1.x` 账号登录、列表渲染、切换、跨设备导入导出无其他未定义函数或 DOM 空指针。
+- **部署与核验**：已部署至 Worker `tts2`（保留 `GLM_API_KEY` secret）；`https://tts2.lishuhang.com/` 返回 HTTP 200 并显示 `v3.1.1`，线上提取 `<script>` 通过 `node --check`。生产主站 `https://tts.lishuhang.com/`（`v3.0.2`）暂未同步，待人工验证 `tts2` 后再推进。
+
+### 2. `tts3.lishuhang.com` 升级 `v1.0.1`（绑定 `HF_TOKEN` + 修复音频代理截断 + Space 复制评估）
+- **绑定 `HF_TOKEN` Secret**：已为 Worker `tts3` 绑定测试账号 `lishuhang-me-coop` 的 `HF_TOKEN`（同步保留 `GLM_API_KEY`）；`/api/engines/status` 实测返回 `serverHfToken: true`，三路免费 HF 通道均 `200 OK`，团队访问无需手填 Token。
+- **修复 `/api/audio-proxy` 流截断**：将 `/api/audio-proxy` 升级为带 HF Bearer 透传、完整 `ArrayBuffer` 缓冲、`Content-Length` 完整性校验及最多 3 次退避重试的稳健转发，前端同步增加请求头透传与失败重试，解决 `ZipVoice CPU` 大 WAV 下载偶发 `IncompleteRead` 问题。
+- **专属 Space 复制评估**：核验三个上游公开 Gradio Space（均非 private/gated、48h 休眠）：
+  - `IndexTeam/IndexTTS-2-Demo`（`zero-a10g`）与 `mrfakename/E2-F5-TTS`（`zero-a10g`）均可直接 Duplicate 至 `lishuhang-me-coop`（占 2 个免费 ZeroGPU 名额），可减少公共排队但共享 Free 账号每日 300s GPU 配额。
+  - `k2-fsa/text-to-speech`（`cpu-basic`，ZipVoice）可直接 Duplicate 为专属 CPU-Basic Space，不占 ZeroGPU 配额且无每日 GPU 限额，适合作为长程播客独立兜底通道。
+
+### 产物
+- `0929-tts/For_Agents/backups/tts-voice-lab-v3.1.1.js`（脱敏备份）
+- `0929-tts/For_Agents/backups/tts3-free-lab-v1.0.1.js`（脱敏备份）
