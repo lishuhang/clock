@@ -484,3 +484,20 @@
 ### 产物
 - `0929-tts/For_Agents/backups/tts-voice-lab-v3.1.1.js`（脱敏备份）
 - `0929-tts/For_Agents/backups/tts3-free-lab-v1.0.1.js`（脱敏备份）
+
+
+---
+
+## TTS Voice Lab v3.1.2（`tts2`）更新（2026-12-28 15:10 GMT+8）
+
+### `tts2.lishuhang.com` 升级 `v3.1.2`（修复 `code=80003005` 音色缓存死循环 + 严格账号缓存隔离）
+- **根因定位**：
+  1. `S.audioSources` 与 `tts_nv_fp_cache` 中的旧版/跨账号 `refId`（如历史游客态 `/clone` 残留）缺少严格账号作用域校验，`nvFpCacheGet()` 还会回退读取无前缀键，且远端查验未能拦截失效 ID，导致失效 `refId` 被反复复用。
+  2. 上游 `/api/nv/tts` 返回 `code=80003005`（参考声音不存在）时，`nvGenerateSegment()` 将其当作普通错误携带同一失效 `refId` 盲目重试 3 次，进入 Step 3 后再次命中会话缓存重复失败。
+- **修复内容**：
+  - **新增 `invalidateNvRefId(refId, voiceData)` 与 `80003005` 自动自愈**：在 `nvGenerateSegment()` 遇到 `code=80003005`（或 `toastZh` 含“参考声音不存在”）时，立即清除 `tts_nv_fp_cache`、`S.nvVerifiedRefs`、`S.nvVoiceCache`、`S.audioSources` 与 `S.speakerVoiceData` 中对应的失效 `refId`，自动调用 `nvCloneVoice(voiceData, true)` 强制重新上传训练 1 次音色，并立即使用新 `refId` 重试合成（单次自愈防死循环），同时通过回调同步更新 `nvGenerateAll` / `nvMultiSpeakerGenerate` / `auditionPreviewSegment` / 单段重生成中的活跃 `refId`。
+  - **严格按账号作用域隔离缓存**：移除 `nvFpCacheGet()` 对无前缀旧键的回退；为 `S.audioSources`、`voiceData` 与 `S.nvVerifiedRefs` 引入 `nvReferenceScope` / `scope:refId` 绑定；远端查验 `nvVerifyRefIdRemote()` 要求 `data.code === 200 && data.data.error === 0`；切换/增删账号时同步刷新说话人音源缓存，删除音源时同步清理指纹缓存；`formatNvAuthError()` 补充 `80003005` 中文提示。
+- **部署与核验**：已部署至 Worker `tts2`（保留 `GLM_API_KEY` secret）；`https://tts2.lishuhang.com/` 返回 HTTP 200 并显示 `v3.1.2`，线上提取 `<script>`（267 KB）通过 `node --check`。生产主站 `https://tts.lishuhang.com/`（`v3.0.2`）保持未动，待人工实测 `tts2` 后再同步。
+
+### 产物
+- `0929-tts/For_Agents/backups/tts-voice-lab-v3.1.2.js`（脱敏备份）
