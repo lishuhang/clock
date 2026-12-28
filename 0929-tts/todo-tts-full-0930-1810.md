@@ -403,3 +403,34 @@
 ### 主站同步（2026-12-25 20:39 GMT+8）
 - 人工在 `https://tts2.lishuhang.com/` 测试确认无故障后，将 `tts2` 线上 `v3.0.2` 完整同步部署至生产环境 `https://tts.lishuhang.com/`（Worker `tts`，保留 `GLM_API_KEY` 与 `HF_TOKEN` secret 绑定）。
 - 生产线上验证通过：页面标题为 `TTS语音实验室 v3.0.2`，`/api/glm/status` 返回 `{"serverKeyAvailable":true}`；实测 `/api/nv/tts` 返回 `200`（`taskSn=8008d7d34db891949db654cf84982fab`），`/api/nv/getItemByTaskSn` 返回 `statusStr=success`。
+
+---
+
+## v3.1.0（2026-12-28 10:44 GMT+8）—— 通用 NiceVoice 站内邮箱登录与多账号切换底座（tts2 灰度发版）
+
+### 背景与需求
+- 上游对未登录游客态 `/clone/tts` 启用每日 IP 次数限制（`code: 70001012`，`Daily guest limit reached. Sign in to continue generating audio.`），导致长文案合到一半报错中断。
+- 团队成员多终端（台式机、手机、Windows 365）协作使用，需要无需打开 NiceVoice 官网即可在站内完成邮箱验证码登录，并具备通用的多账号保存、切换、验活与跨设备导入导出底座。
+
+### 核心改动（基于 tts2 v3.0.2 升级至 v3.1.0）
+1. **Worker 端鉴权与动态路由**：
+   - 新增 `resolveNvAuth(request, env)`，支持客户端自定义凭据头（`x-nv-account` / `x-nv-token`）、可选服务端共享凭据 Secret（`NV_ACCOUNT` / `NV_TOKEN`）以及游客模式（`x-nv-auth-mode: guest`）。
+   - `/api/nv/*` 自动按登录态切换上游前缀：已登录走 `/clone2/*`（携带对应 `x-account` 与 `x-token` 参与 HMAC-SHA256 签名），游客态保持 `/clone/*` 兼容。
+   - 新增鉴权代理端点：`GET /api/nv/auth-status`、`POST /api/nv/auth/send-otp`（转发 `/login/v2/sendEmailOtp`）、`POST /api/nv/auth/verify-otp`（转发 `/login/v2/verifyEmailOtp`）、`POST /api/nv/auth/detail`（转发 `/user/detail`）、`POST /api/nv/auth/logout`。
+2. **前端站内登录与通用账号切换底座**：
+   - 顶部导航栏新增当前身份按钮（`#btnNavAccount`），一键直达「设置 → 账号」。
+   - 设置面板新增「账号」子页签（`#settingsSubAccounts`）：
+     - **站内邮箱验证码登录**：输入邮箱 → 发送验证码（60s 倒计时）→ 输入验证码完成登录并自动保存、切换、拉取账号详情，全程免进官网。
+     - **手动录入 Token**（折叠表单）：支持直接填入 `Account ID` + `Token` 保存。
+     - **已保存账号列表**：一键切换生效账号、单点查验登录态与额度、移除；支持 JSON 导出/导入（`accounts_tts_*.json`）用于多终端迁移。
+   - **音色指纹缓存按账号隔离**：`tts_nv_fp_cache` 按 `accountScope:fp` 分桶，切换账号时自动清理会话缓存，防止跨账号误复用 `/clone2` `referenceId`。
+   - **限额/过期快速失败与 1,000 字上限适配**：对 `70001012` / `70001006` / `20001000` 标记 `noRetry` 立即中止并输出中文引导提示；`cfgNvMaxChars` 上限放宽至 1,000（默认仍保持 180）。
+
+### 门禁与线上验证（`https://tts2.lishuhang.com/`）
+- **构建门禁**：Worker ES Module 与渲染后浏览器端内联 `<script>` 均通过 `node --check` 校验。
+- **线上验证**：`https://tts2.lishuhang.com/` 已更新为 `v3.1.0`（保留 `GLM_API_KEY` secret）；`/api/nv/auth-status`、`send-otp`、`verify-otp`、`detail` 及游客态 `/api/nv/tts` 冒烟全部通过。
+- **发布状态**：已部署至 `https://tts2.lishuhang.com/`（Worker `tts2`）；生产主站 `https://tts.lishuhang.com/`（`v3.0.2`）暂未改动，待人工在 `tts2` 实测邮箱验证码登录与切换无误后再同步。
+
+### 产物
+- `0929-tts/For_Agents/backups/tts-voice-lab-v3.1.0.js`（脱敏备份）
+- `0929-tts/scripts/build_v310.py`（v3.1.0 构建与门禁脚本）
