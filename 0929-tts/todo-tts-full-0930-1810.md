@@ -501,3 +501,12 @@
 
 ### 产物
 - `0929-tts/For_Agents/backups/tts-voice-lab-v3.1.2.js`（脱敏备份）
+
+### 2026-12-30 16:31 (GMT+8) — `tts2` 升级至 `v3.1.4`（云端音色槽位自愈 + 上传重试 + `70002002` 熔断）
+- **部署目标**：仅更新测试/预发布 Worker `tts2`（`https://tts2.lishuhang.com/`），线上 `tts`（`v3.0.2`）未改动；部署通过 `keep_bindings: ["secret_text"]` 保留 `GLM_API_KEY`（已复检 `settings`）。
+- **核心修复**：
+  1. **云端音色槽位自动回收（修复 `saveRefAudio2` `code=70001006`）**：非会员账号云端上限 3 个参考音色，满额时自动调用 `/clone2/getRefAudioList` 与 `/clone2/deleteRefAudio` 清理最早闲置槽位（保护当前多人任务活跃说话人）并自动重试一次；在「设置 → 账号」新增云端音色列表查看与手动删除按钮（`data-ref` 安全绑定）。
+  2. **`/api/nv-upload` 3 次退避重试**：缓解大音频（~700KB WAV）偶发 `Failed to fetch` 上传中断。
+  3. **多人克隆快速止损**：任一说话人克隆失败时立即弹窗展示真实错误（`S.nvLastCloneError`）并中止合成，不再跳过失败说话人继续空跑其余分段。
+  4. **`code=70002002` 合成失败快速止损**：单段最多重试 1 次，连续 3 段触发 `70002002` 时立即熔断并弹窗提示（实测 NiceVoice 上游 `/clone2/tts` 在多账号下均返回 `70002002`，待上游恢复即可正常使用）。
+- **验证与归档**：`node --check` 校验 Worker ESM 与线上渲染页面内联 `<script>` 均通过；脱敏备份归档至 `0929-tts/For_Agents/backups/tts-voice-lab-v3.1.4.js`。
