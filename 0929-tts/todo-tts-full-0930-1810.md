@@ -510,3 +510,12 @@
   3. **多人克隆快速止损**：任一说话人克隆失败时立即弹窗展示真实错误（`S.nvLastCloneError`）并中止合成，不再跳过失败说话人继续空跑其余分段。
   4. **`code=70002002` 合成失败快速止损**：单段最多重试 1 次，连续 3 段触发 `70002002` 时立即熔断并弹窗提示（实测 NiceVoice 上游 `/clone2/tts` 在多账号下均返回 `70002002`，待上游恢复即可正常使用）。
 - **验证与归档**：`node --check` 校验 Worker ESM 与线上渲染页面内联 `<script>` 均通过；脱敏备份归档至 `0929-tts/For_Agents/backups/tts-voice-lab-v3.1.4.js`。
+
+### 2026-12-30 20:26 (GMT+8) — `tts2` 升级至 `v3.1.5`（根治登录态 `/clone2/tts` `code=70002002`：浏览器直连 + Worker 签名）
+- **根因彻底闭环**：
+  1. 通过与 NiceVoice 官网真实成功抓包逐字节比对（URL `https://api.nicevoice.org/clone2/tts`、Payload `{"text","referenceId"}`、Node 复算 `X-Sign` 逐字符完全一致），并使用同一官网克隆音色 `af02f2bf` + 补齐完整浏览器 `Origin`/`Referer`/`User-Agent` 标头复测，仍返回 `70002002`。
+  2. 由此 100% 实证：`code=70002002` 仅因 NiceVoice 上游 `/clone2/tts` 针对 Cloudflare Worker 数据中心出口 IP 进行了风控拦截（而游客 `/clone/tts` 与浏览器直连 `/clone2/tts` 均正常）。
+- **核心修复（零成本、密钥不落前端）**：
+  1. 利用上游响应头返回 `Access-Control-Allow-Origin: *` 的特性，新增 Worker 端轻量签名接口 `POST /api/nv/sign`（仅在 `client` 账号模式下生效，`NV_HMAC_KEY` 与服务端 Secret 永不下发前端）。
+  2. 前端新增 `nvPostDirectOrProxy()`，登录态调用 `/tts` 与 `/getItemByTaskSn` 时先向 `/api/nv/sign` 获取签名，再由**用户浏览器直接请求 `https://api.nicevoice.org/clone2/tts`**（走用户本机出口 IP，与官网完全一致）；若直连受阻自动无感回退 Worker 代理。
+- **验证与归档**：部署至 `tts2`（保留 `GLM_API_KEY` secret），`https://tts2.lishuhang.com/` HTTP 200、`v3.1.5`、`node --check` 线上内联 `<script>` 与 `/api/nv/sign` 冒烟全部通过；脱敏备份归档至 `0929-tts/For_Agents/backups/tts-voice-lab-v3.1.5.js`。
