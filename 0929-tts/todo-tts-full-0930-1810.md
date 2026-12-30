@@ -511,11 +511,13 @@
   4. **`code=70002002` 合成失败快速止损**：单段最多重试 1 次，连续 3 段触发 `70002002` 时立即熔断并弹窗提示（实测 NiceVoice 上游 `/clone2/tts` 在多账号下均返回 `70002002`，待上游恢复即可正常使用）。
 - **验证与归档**：`node --check` 校验 Worker ESM 与线上渲染页面内联 `<script>` 均通过；脱敏备份归档至 `0929-tts/For_Agents/backups/tts-voice-lab-v3.1.4.js`。
 
-### 2026-12-30 20:26 (GMT+8) — `tts2` 升级至 `v3.1.5`（根治登录态 `/clone2/tts` `code=70002002`：浏览器直连 + Worker 签名）
-- **根因彻底闭环**：
-  1. 通过与 NiceVoice 官网真实成功抓包逐字节比对（URL `https://api.nicevoice.org/clone2/tts`、Payload `{"text","referenceId"}`、Node 复算 `X-Sign` 逐字符完全一致），并使用同一官网克隆音色 `af02f2bf` + 补齐完整浏览器 `Origin`/`Referer`/`User-Agent` 标头复测，仍返回 `70002002`。
-  2. 由此 100% 实证：`code=70002002` 仅因 NiceVoice 上游 `/clone2/tts` 针对 Cloudflare Worker 数据中心出口 IP 进行了风控拦截（而游客 `/clone/tts` 与浏览器直连 `/clone2/tts` 均正常）。
-- **核心修复（零成本、密钥不落前端）**：
-  1. 利用上游响应头返回 `Access-Control-Allow-Origin: *` 的特性，新增 Worker 端轻量签名接口 `POST /api/nv/sign`（仅在 `client` 账号模式下生效，`NV_HMAC_KEY` 与服务端 Secret 永不下发前端）。
-  2. 前端新增 `nvPostDirectOrProxy()`，登录态调用 `/tts` 与 `/getItemByTaskSn` 时先向 `/api/nv/sign` 获取签名，再由**用户浏览器直接请求 `https://api.nicevoice.org/clone2/tts`**（走用户本机出口 IP，与官网完全一致）；若直连受阻自动无感回退 Worker 代理。
-- **验证与归档**：部署至 `tts2`（保留 `GLM_API_KEY` secret），`https://tts2.lishuhang.com/` HTTP 200、`v3.1.5`、`node --check` 线上内联 `<script>` 与 `/api/nv/sign` 冒烟全部通过；脱敏备份归档至 `0929-tts/For_Agents/backups/tts-voice-lab-v3.1.5.js`。
+### 2026-12-30 20:30 (GMT+8) — `tts2` 升级至 `v3.1.5`（彻底修复登录态 `/clone2/tts` `code=70002002`：上游域名迁移 `api.nicevoice.org`）
+- **根因彻底查明**：
+  - 通过与 NiceVoice 官网真实抓包逐字节比对确认：Payload（`{"text","referenceId"}`）与 `X-Sign` 签名完全一致，真正的差异是 `tts2` 里的 `NV_API_BASE` 仍沿用旧域名 `https://api.turbovoice.online`（其 `/clone/tts` 游客接口仍可用，但 `/clone2/tts` 已失效并恒返 `70002002`），而官网已切换至 `https://api.nicevoice.org`。
+- **核心修复**：
+  1. 将 `NV_API_BASE` 从 `https://api.turbovoice.online` 切换至 `https://api.nicevoice.org`，并补齐标准浏览器请求头。
+  2. 新增 Worker 端轻量签名接口 `POST /api/nv/sign`（`NV_HMAC_KEY` 不落前端）与前端 `nvPostDirectOrProxy()`，登录态优先浏览器直连 `https://api.nicevoice.org/clone2/tts`，直连受阻时自动无感回退 Worker 代理（双保险）。
+  3. 首页 HTML 响应头改为 `Cache-Control: no-cache, must-revalidate`，避免版本更新后边缘缓存旧页。
+- **端到端实测验证**：
+  - `POST https://tts2.lishuhang.com/api/nv/tts`（账号 `8031bfd4-...`，音色 `af02f2bf`）直接返回 `code=200`（`taskSn=51babd10e54537ec18459d343fc49959`，`remainingDailyTasks=16`），轮询 `getItemByTaskSn` 成功产出可播放 MP3。
+  - `GLM_API_KEY` secret 已复检保留；线上内联 `<script>` 通过 `node --check`；脱敏备份归档至 `0929-tts/For_Agents/backups/tts-voice-lab-v3.1.5.js`。

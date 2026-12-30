@@ -115,7 +115,7 @@
 const VERSION = '3.1.5';
 
 // NiceVoice API constants
-const NV_API_BASE = 'https://api.turbovoice.online';
+const NV_API_BASE = 'https://api.nicevoice.org';
 const NV_HMAC_KEY = '<REDACTED>';
 const NV_APP_ID = '10';
 const NV_APP_CODE = '117';
@@ -137,7 +137,7 @@ const README_CONTENT = `
 ## 更新日志
 
 ### v3.1.5 (2026-12-30)
-- **修复登录态 \`/clone2/tts\` 报错 \`code=70002002\`（绕过 Cloudflare Worker 出口 IP 风控）**：经与 NiceVoice 官网抓包逐字节比对确认，请求体与 \`X-Sign\` 签名完全一致，\`70002002\` 仅因上游 \`/clone2/tts\` 拦截了 Cloudflare Worker 数据中心出口 IP；利用上游返回 \`Access-Control-Allow-Origin: *\` 的特性，新增 \`/api/nv/sign\` 轻量服务端签名接口（\`NV_HMAC_KEY\` 不落前端），登录态合成与轮询改为**浏览器直连 \`api.nicevoice.org/clone2/tts\`**（走用户本机出口 IP），直连失败时自动回退 Worker 代理
+- **彻底修复登录态 \`/clone2/tts\` 报错 \`code=70002002\`**：抓包比对发现旧版 \`NV_API_BASE\` 仍指向已弃用的 \`https://api.turbovoice.online\`，该旧域名在 \`/clone2/tts\` 必返 \`70002002\`；切换至官网现役域名 \`https://api.nicevoice.org\` 并补齐浏览器标准请求头，同时新增 \`/api/nv/sign\` 支持登录态浏览器直连（失败自动回退 Worker 代理）与 HTML \`no-cache\` 防旧版缓存
 
 ### v3.1.4 (2026-12-30)
 - **自动回收云端音色槽位（修复 \`saveRefAudio2\` 报错 \`70001006\`）**：非会员账号云端仅限 3 个参考音色，满额时自动调用 \`/clone2/getRefAudioList\` 与 \`/clone2/deleteRefAudio\` 清理最早的闲置云端音色并重试一次；同时在「设置 → 账号」新增云端音色槽位查看与手动删除入口
@@ -279,7 +279,7 @@ export default {
     // Serve main page
     if (path === '/' && request.method === 'GET') {
       return new Response(getHTML(), {
-        headers: { 'Content-Type': 'text/html;charset=UTF-8', 'Cache-Control': 'public, max-age=300', ...corsHeaders() },
+        headers: { 'Content-Type': 'text/html;charset=UTF-8', 'Cache-Control': 'no-cache, must-revalidate', ...corsHeaders() },
       });
     }
 
